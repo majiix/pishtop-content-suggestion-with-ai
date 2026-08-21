@@ -2,9 +2,9 @@
 Contributors: micromax2
 Tags: related posts, ai recommendations, vector embeddings, semantic search, openrouter
 Requires at least: 6.0
-Tested up to: 7.0
+Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.6.7
+Stable tag: 1.6.8
 License: GPLv2
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -122,6 +122,9 @@ The log table is capped at 5,000 rows. Pruning prunes old rows down to a configu
 * **Cron Indexing Settings:** Customize cron embedding batch size, cron ranking batch size, cron worker interval, post save indexing delay, and active indexes safety queues.
 
 == Changelog ==
+
+= 1.6.8 =
+* Declare and verify compatibility with WordPress 7.1.0.
 
 = 1.6.7 =
 * Remove all Gutenberg block registration and code references.
