@@ -6,6 +6,7 @@ WordPress plugin for AI-powered related post recommendations using OpenRouter.ai
 ## Tech Stack
 * PHP 7.4+
 * WordPress 6.9+
+* WooCommerce 7.0+ / 11.1.0+
 * OpenRouter.ai API (Embeddings & LLM re-ranking)
 * MySQL (Custom tables for local embedding vectors and diagnostic logs)
 
@@ -13,7 +14,7 @@ WordPress plugin for AI-powered related post recommendations using OpenRouter.ai
 * None (Native WordPress HTTP APIs like `wp_remote_post()` are used for OpenRouter communication).
 
 ## Architecture
-* **Bootstrap**: [pishtop-content-suggestion-with-ai.php](file:///e:/wps/dorsanet/app/public/wp-content/plugins/pishtop-content-suggestion-with-ai/pishtop-content-suggestion-with-ai.php) (Main plugin entrypoint).
+* **Bootstrap**: [pishtop-content-suggestion-with-ai.php](pishtop-content-suggestion-with-ai.php) (Main plugin entrypoint).
 * **Database Setup**: Custom tables `wp_pishtop_post_embeddings` (stores model, language, serialized vector binary array) and `wp_pishtop_logs` (diagnostic logs). Runs on plugin activation.
 * **Matching Engine**: 
   1. Pre-filter candidates by language (WPML/Polylang), post type, taxonomy, and recent date.
@@ -57,6 +58,10 @@ WordPress plugin for AI-powered related post recommendations using OpenRouter.ai
 * Embedding-only matching mode: optionally bypasses OpenRouter LLM re-ranking entirely to save cost and increase performance
 * Configurable similarity threshold: allows filtering out match candidates below a certain similarity percentage (0-100%) in the embedding-only phase
 * Configurable caching toggle: allows bypassing the transient cache to perform real-time recommendation calculations on every page load.
+* WooCommerce 11.1.0 feature compatibility declarations for High-Performance Order Storage (HPOS / `custom_order_tables`) and Cart & Checkout Blocks (`cart_checkout_blocks`) via `before_woocommerce_init`
+* Enhanced WooCommerce endpoint resolution supporting both `is_wc_endpoint_url( 'order-received' )` and `get_query_var( 'order-received' )` across classic and block checkout templates
+* Variation-aware cart transient cache keys incorporating product and variation IDs to prevent recommendation cache collisions
+* Live WooCommerce product catalog visibility checks preventing private, draft, or hidden items from rendering in frontend suggestion markup
 
 ## Verification Commands
 * standalone similarity and syntax check:

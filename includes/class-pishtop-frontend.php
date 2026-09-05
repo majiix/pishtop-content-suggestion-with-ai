@@ -149,6 +149,13 @@ class Frontend {
 				if ( ! $rec_post || 'publish' !== $rec_post->post_status ) {
 					continue;
 				}
+				// Verify WooCommerce product catalog visibility
+				if ( 'product' === $rec_post->post_type && function_exists( 'wc_get_product' ) ) {
+					$wc_product = wc_get_product( $rec_id );
+					if ( ! $wc_product || ! $wc_product->is_visible() ) {
+						continue;
+					}
+				}
 				$item_markup_list[] = $this->parse_placeholders( $tpl['item_html'], $rec_id, $rec_post );
 			}
 
@@ -275,17 +282,18 @@ class Frontend {
 			return $text;
 		}
 
-		$cart_page_id = wc_get_page_id( 'cart' );
-		$checkout_page_id = wc_get_page_id( 'checkout' );
+		$cart_page_id = function_exists( 'wc_get_page_id' ) ? wc_get_page_id( 'cart' ) : 0;
+		$checkout_page_id = function_exists( 'wc_get_page_id' ) ? wc_get_page_id( 'checkout' ) : 0;
 
 		// 1. Cart Page
-		if ( $post_id === $cart_page_id || ( is_cart() && get_the_ID() === $post_id ) ) {
+		$is_cart = ( function_exists( 'is_cart' ) && is_cart() && get_the_ID() === $post_id );
+		if ( ( $cart_page_id && $post_id === $cart_page_id ) || $is_cart ) {
 			if ( function_exists( 'WC' ) && WC() && WC()->cart ) {
 				$cart_items = WC()->cart->get_cart();
 				$names = [];
 				foreach ( $cart_items as $item ) {
-					$product = $item['data'];
-					if ( $product ) {
+					$product = $item['data'] ?? null;
+					if ( $product instanceof \WC_Product ) {
 						$names[] = $product->get_name();
 					}
 				}
@@ -296,32 +304,38 @@ class Frontend {
 		}
 
 		// 2. Checkout / Thank You Page
-		if ( $post_id === $checkout_page_id || ( is_checkout() && get_the_ID() === $post_id ) ) {
-			// Check if we are on the Thank You (order received) page by parsing referer or URL
+		$is_checkout = ( function_exists( 'is_checkout' ) && is_checkout() && get_the_ID() === $post_id );
+		$is_order_received = ( function_exists( 'is_order_received_page' ) && is_order_received_page() ) || ( function_exists( 'is_wc_endpoint_url' ) && is_wc_endpoint_url( 'order-received' ) );
+
+		if ( ( $checkout_page_id && $post_id === $checkout_page_id ) || $is_checkout || $is_order_received ) {
+			// Check if we are on the Thank You (order received) page
 			$order_id = 0;
-			if ( is_order_received_page() ) {
-				global $wp;
-				$order_id = isset( $wp->query_vars['order-received'] ) ? intval( $wp->query_vars['order-received'] ) : 0;
+			if ( $is_order_received ) {
+				$order_id = absint( get_query_var( 'order-received' ) );
+				if ( ! $order_id ) {
+					global $wp;
+					$order_id = isset( $wp->query_vars['order-received'] ) ? absint( $wp->query_vars['order-received'] ) : 0;
+				}
 			} else {
 				$referer = wp_get_referer();
 				if ( $referer ) {
 					if ( preg_match( '/\/order-received\/(\d+)/', $referer, $matches ) ) {
-						$order_id = intval( $matches[1] );
+						$order_id = absint( $matches[1] );
 					} else {
 						$parsed_url = wp_parse_url( $referer );
 						if ( ! empty( $parsed_url['query'] ) ) {
 							wp_parse_str( $parsed_url['query'], $query_vars );
 							if ( isset( $query_vars['order-received'] ) ) {
-								$order_id = intval( $query_vars['order-received'] );
+								$order_id = absint( $query_vars['order-received'] );
 							} elseif ( isset( $query_vars['order'] ) ) {
-								$order_id = intval( $query_vars['order'] );
+								$order_id = absint( $query_vars['order'] );
 							}
 						}
 					}
 				}
 			}
 
-			if ( $order_id > 0 ) {
+			if ( $order_id > 0 && function_exists( 'wc_get_order' ) ) {
 				$order = wc_get_order( $order_id );
 				if ( $order ) {
 					$names = [];
@@ -339,8 +353,8 @@ class Frontend {
 				$cart_items = WC()->cart->get_cart();
 				$names = [];
 				foreach ( $cart_items as $item ) {
-					$product = $item['data'];
-					if ( $product ) {
+					$product = $item['data'] ?? null;
+					if ( $product instanceof \WC_Product ) {
 						$names[] = $product->get_name();
 					}
 				}
@@ -361,16 +375,20 @@ class Frontend {
 			return $key;
 		}
 
-		$cart_page_id = wc_get_page_id( 'cart' );
-		$checkout_page_id = wc_get_page_id( 'checkout' );
+		$cart_page_id = function_exists( 'wc_get_page_id' ) ? wc_get_page_id( 'cart' ) : 0;
+		$checkout_page_id = function_exists( 'wc_get_page_id' ) ? wc_get_page_id( 'checkout' ) : 0;
 
-		// 1. Cart Page (cache unique to cart contents hash)
-		if ( $post_id === $cart_page_id ) {
+		// 1. Cart Page (cache unique to cart contents hash including product and variation IDs)
+		$is_cart = ( function_exists( 'is_cart' ) && is_cart() && get_the_ID() === $post_id );
+		if ( ( $cart_page_id && $post_id === $cart_page_id ) || $is_cart ) {
 			if ( function_exists( 'WC' ) && WC() && WC()->cart ) {
 				$cart_items = WC()->cart->get_cart();
 				$ids = [];
 				foreach ( $cart_items as $item ) {
-					$ids[] = $item['product_id'] . '_' . $item['quantity'];
+					$product_id   = ! empty( $item['product_id'] ) ? absint( $item['product_id'] ) : 0;
+					$variation_id = ! empty( $item['variation_id'] ) ? absint( $item['variation_id'] ) : 0;
+					$qty          = ! empty( $item['quantity'] ) ? absint( $item['quantity'] ) : 1;
+					$ids[]        = $product_id . '_' . $variation_id . '_' . $qty;
 				}
 				if ( ! empty( $ids ) ) {
 					sort( $ids );
@@ -381,24 +399,30 @@ class Frontend {
 		}
 
 		// 2. Checkout / Thank You Page (cache unique to order or cart contents)
-		if ( $post_id === $checkout_page_id ) {
+		$is_checkout = ( function_exists( 'is_checkout' ) && is_checkout() && get_the_ID() === $post_id );
+		$is_order_received = ( function_exists( 'is_order_received_page' ) && is_order_received_page() ) || ( function_exists( 'is_wc_endpoint_url' ) && is_wc_endpoint_url( 'order-received' ) );
+
+		if ( ( $checkout_page_id && $post_id === $checkout_page_id ) || $is_checkout || $is_order_received ) {
 			$order_id = 0;
-			if ( is_order_received_page() ) {
-				global $wp;
-				$order_id = isset( $wp->query_vars['order-received'] ) ? intval( $wp->query_vars['order-received'] ) : 0;
+			if ( $is_order_received ) {
+				$order_id = absint( get_query_var( 'order-received' ) );
+				if ( ! $order_id ) {
+					global $wp;
+					$order_id = isset( $wp->query_vars['order-received'] ) ? absint( $wp->query_vars['order-received'] ) : 0;
+				}
 			} else {
 				$referer = wp_get_referer();
 				if ( $referer ) {
 					if ( preg_match( '/\/order-received\/(\d+)/', $referer, $matches ) ) {
-						$order_id = intval( $matches[1] );
+						$order_id = absint( $matches[1] );
 					} else {
 						$parsed_url = wp_parse_url( $referer );
 						if ( ! empty( $parsed_url['query'] ) ) {
 							wp_parse_str( $parsed_url['query'], $query_vars );
 							if ( isset( $query_vars['order-received'] ) ) {
-								$order_id = intval( $query_vars['order-received'] );
+								$order_id = absint( $query_vars['order-received'] );
 							} elseif ( isset( $query_vars['order'] ) ) {
-								$order_id = intval( $query_vars['order'] );
+								$order_id = absint( $query_vars['order'] );
 							}
 						}
 					}
@@ -413,7 +437,10 @@ class Frontend {
 				$cart_items = WC()->cart->get_cart();
 				$ids = [];
 				foreach ( $cart_items as $item ) {
-					$ids[] = $item['product_id'] . '_' . $item['quantity'];
+					$product_id   = ! empty( $item['product_id'] ) ? absint( $item['product_id'] ) : 0;
+					$variation_id = ! empty( $item['variation_id'] ) ? absint( $item['variation_id'] ) : 0;
+					$qty          = ! empty( $item['quantity'] ) ? absint( $item['quantity'] ) : 1;
+					$ids[]        = $product_id . '_' . $variation_id . '_' . $qty;
 				}
 				if ( ! empty( $ids ) ) {
 					sort( $ids );

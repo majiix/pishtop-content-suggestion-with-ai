@@ -3,12 +3,14 @@
  * Plugin Name: PishTop Content Suggestion with AI
  * Plugin URI:  https://wordpress.org/plugins/pishtop-content-suggestion-with-ai
  * Description: AI-powered related post recommendations using OpenRouter.ai and local vector embeddings.
- * Version:     1.6.8
+ * Version:     1.6.9
  * Author:      micromax
  * License:     GPL2
  * Text Domain: pishtop-content-suggestion-with-ai
  * Requires at least: 6.0
  * Requires PHP: 7.4
+ * WC requires at least: 7.0
+ * WC tested up to: 11.1.0
  * Domain Path: /languages
  * License: GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -18,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PISHTOP_AI_VERSION', '1.6.8' );
+define( 'PISHTOP_AI_VERSION', '1.6.9' );
 define( 'PISHTOP_AI_PATH', plugin_dir_path( __FILE__ ) );
 define( 'PISHTOP_AI_URL', plugin_dir_url( __FILE__ ) );
 
@@ -76,6 +78,14 @@ spl_autoload_register( function ( $class ) {
 // Activation & Deactivation Hooks
 register_activation_hook( __FILE__, [ 'PishTop\\AI\\Database', 'activate' ] );
 register_deactivation_hook( __FILE__, [ 'PishTop\\AI\\Cron', 'deactivate' ] );
+
+// Declare WooCommerce HPOS and Cart/Checkout Blocks feature compatibility
+add_action( 'before_woocommerce_init', function () {
+	if ( class_exists( \Automattic\WooCommerce\Utilities\FeaturesUtil::class ) ) {
+		\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'custom_order_tables', __FILE__, true );
+		\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'cart_checkout_blocks', __FILE__, true );
+	}
+} );
 
 // Init Plugin
 add_action( 'plugins_loaded', function () {

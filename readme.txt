@@ -4,7 +4,9 @@ Tags: related posts, ai recommendations, vector embeddings, semantic search, ope
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.6.8
+WC requires at least: 7.0
+WC tested up to: 11.1.0
+Stable tag: 1.6.9
 License: GPLv2
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -122,6 +124,12 @@ The log table is capped at 5,000 rows. Pruning prunes old rows down to a configu
 * **Cron Indexing Settings:** Customize cron embedding batch size, cron ranking batch size, cron worker interval, post save indexing delay, and active indexes safety queues.
 
 == Changelog ==
+
+= 1.6.9 =
+* Declare official compatibility with WooCommerce 11.1.0, High-Performance Order Storage (HPOS), and Cart & Checkout Blocks via before_woocommerce_init.
+* Harden WooCommerce dynamic page text resolution for Cart, Checkout, and Order Received endpoints across both classic and block templates.
+* Enhance cart transient cache isolation by incorporating variation IDs into cache keys.
+* Enforce live product catalog visibility verification before rendering suggestion items in the frontend.
 
 = 1.6.8 =
 * Declare and verify compatibility with WordPress 7.1.0.
