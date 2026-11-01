@@ -3,6 +3,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+$pishtop_active_emb_model     = ! empty( $settings['active_embedding_model'] ) ? $settings['active_embedding_model'] : ( $settings['embedding_model'] ?? 'openai/text-embedding-3-small' );
+$pishtop_configured_emb_model = $settings['embedding_model'] ?? 'openai/text-embedding-3-small';
+$pishtop_emb_differs          = ( $pishtop_active_emb_model !== $pishtop_configured_emb_model );
+
+$pishtop_active_rank_model     = ! empty( $settings['active_ranking_model'] ) ? $settings['active_ranking_model'] : ( $settings['ranking_model'] ?? 'google/gemini-2.5-flash' );
+$pishtop_configured_rank_model = $settings['ranking_model'] ?? 'google/gemini-2.5-flash';
+$pishtop_rank_differs          = ( $pishtop_active_rank_model !== $pishtop_configured_rank_model );
 ?>
 <div class="wrap pishtop-admin-wrap">
 	<header class="pishtop-header">
@@ -234,14 +241,22 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 				<div class="form-row action-row">
 					<label><?php esc_html_e( 'Maintenance Actions', 'pishtop-content-suggestion-with-ai' ); ?></label>
-					<div class="field-wrap pishtop-button-group">
-						<button type="button" class="pishtop-btn pishtop-btn-danger" id="pishtop-clear-rec-caches">
+					<div class="field-wrap pishtop-button-group" style="display: flex; flex-wrap: wrap; gap: 10px;">
+						<button type="button" class="pishtop-btn pishtop-btn-danger" id="pishtop-reset-reindex-embeddings">
 							<span class="btn-spinner hidden"></span>
-							<?php esc_html_e( 'Clear Recommendation Caches', 'pishtop-content-suggestion-with-ai' ); ?>
+							<?php esc_html_e( 'Reset & Re-index Embeddings', 'pishtop-content-suggestion-with-ai' ); ?>
 						</button>
-						<button type="button" class="pishtop-btn pishtop-btn-danger" id="pishtop-clear-embeddings">
+						<button type="button" class="pishtop-btn pishtop-btn-danger" id="pishtop-reset-rerank-recommendations">
 							<span class="btn-spinner hidden"></span>
-							<?php esc_html_e( 'Clear Embeddings Cache', 'pishtop-content-suggestion-with-ai' ); ?>
+							<?php esc_html_e( 'Reset & Re-rank Recommendations', 'pishtop-content-suggestion-with-ai' ); ?>
+						</button>
+						<button type="button" class="pishtop-btn pishtop-btn-outline" id="pishtop-clear-rec-caches">
+							<span class="btn-spinner hidden"></span>
+							<?php esc_html_e( 'Clear Recommendation Caches Only', 'pishtop-content-suggestion-with-ai' ); ?>
+						</button>
+						<button type="button" class="pishtop-btn pishtop-btn-outline" id="pishtop-clear-embeddings">
+							<span class="btn-spinner hidden"></span>
+							<?php esc_html_e( 'Clear Embeddings Database Only', 'pishtop-content-suggestion-with-ai' ); ?>
 						</button>
 					</div>
 				</div>
@@ -260,7 +275,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 					<label for="pishtop_embedding_model"><?php esc_html_e( 'Embedding Model', 'pishtop-content-suggestion-with-ai' ); ?></label>
 					<div class="field-wrap">
 						<div style="display: flex; align-items: center; gap: 10px;">
-							<select id="pishtop_embedding_model" name="pishtop_ai_settings[embedding_model]" class="pishtop-model-select loading" data-initial="<?php echo esc_attr( $settings['embedding_model'] ); ?>" style="flex-grow: 1; max-width: 450px;">
+							<select id="pishtop_embedding_model" name="pishtop_ai_settings[embedding_model]" class="pishtop-model-select loading" data-initial="<?php echo esc_attr( $settings['embedding_model'] ); ?>" data-active="<?php echo esc_attr( $pishtop_active_emb_model ); ?>" style="flex-grow: 1; max-width: 450px;">
 								<option value="<?php echo esc_attr( $settings['embedding_model'] ); ?>"><?php echo esc_html( $settings['embedding_model'] ); ?></option>
 							</select>
 							<button type="button" class="button button-secondary pishtop-update-models-btn" title="<?php esc_attr_e( 'Refresh dynamic models list from OpenRouter API', 'pishtop-content-suggestion-with-ai' ); ?>" style="height: 38px; display: inline-flex; align-items: center; justify-content: center; padding: 0 12px; gap: 6px;">
@@ -268,13 +283,29 @@ if ( ! defined( 'ABSPATH' ) ) {
 								<span><?php esc_html_e( 'Update Models', 'pishtop-content-suggestion-with-ai' ); ?></span>
 							</button>
 						</div>
-						<div id="pishtop-embedding-model-warning" class="pishtop-warning-box hidden" style="margin-top: 10px; background: #fffbeb; border: 1px solid #f59e0b; border-radius: 6px; padding: 12px; color: #b45309; max-width: 600px;">
-							<strong style="display: block; font-size: 14px; margin-bottom: 4px;"><?php esc_html_e( 'Warning: Changing the Embedding Model', 'pishtop-content-suggestion-with-ai' ); ?></strong>
+						<div class="pishtop-active-model-box" style="margin-top: 8px; font-size: 13px; color: #475569;">
+							<span><?php esc_html_e( 'Active In-Use Model:', 'pishtop-content-suggestion-with-ai' ); ?></span>
+							<code style="background: #e2e8f0; padding: 2px 6px; border-radius: 4px; font-weight: 600; color: #0f172a;"><?php echo esc_html( $pishtop_active_emb_model ); ?></code>
+						</div>
+						<?php if ( $pishtop_emb_differs ) : ?>
+						<div id="pishtop-embedding-model-pending" class="pishtop-warning-box" style="margin-top: 10px; background: #eff6ff; border: 1px solid #3b82f6; border-radius: 6px; padding: 12px; color: #1e40af; max-width: 650px;">
+							<strong style="display: block; font-size: 14px; margin-bottom: 4px;"><?php esc_html_e( 'Embedding Model Changed (Pending Activation)', 'pishtop-content-suggestion-with-ai' ); ?></strong>
+							<p style="margin: 0 0 10px 0; font-size: 13px; line-height: 1.4;">
+								<?php echo esc_html( sprintf( __( 'You selected "%s", but existing embeddings remain active under "%s". Saving settings preserves existing vector data without resetting anything. To switch active model, clear old vectors, and start background indexing, press the button below.', 'pishtop-content-suggestion-with-ai' ), $pishtop_configured_emb_model, $pishtop_active_emb_model ) ); ?>
+							</p>
+							<button type="button" class="pishtop-btn pishtop-btn-danger pishtop-btn-trigger-reindex" style="padding: 6px 14px; font-size: 13px;">
+								<span class="btn-spinner hidden"></span>
+								<?php esc_html_e( 'Reset & Re-index Embeddings', 'pishtop-content-suggestion-with-ai' ); ?>
+							</button>
+						</div>
+						<?php endif; ?>
+						<div id="pishtop-embedding-model-warning" class="pishtop-warning-box hidden" style="margin-top: 10px; background: #fffbeb; border: 1px solid #f59e0b; border-radius: 6px; padding: 12px; color: #b45309; max-width: 650px;">
+							<strong style="display: block; font-size: 14px; margin-bottom: 4px;"><?php esc_html_e( 'Notice: Changing the Embedding Model', 'pishtop-content-suggestion-with-ai' ); ?></strong>
 							<p style="margin: 0; font-size: 13px; line-height: 1.4;">
-								<?php esc_html_e( 'Changing the embedding model requires recalculating vectors for all posts. Recommendations will fall back to default native sorting until the background embedding worker finishes indexing the entire database.', 'pishtop-content-suggestion-with-ai' ); ?>
+								<?php esc_html_e( 'Saving settings saves this model selection without resetting your database. To activate this model, purge old embeddings, and start background indexing, press the "Reset & Re-index Embeddings" button.', 'pishtop-content-suggestion-with-ai' ); ?>
 							</p>
 						</div>
-						<p class="description"><?php esc_html_e( 'Changes in embedding model discard old local vectors, triggering database-wide auto-regeneration.', 'pishtop-content-suggestion-with-ai' ); ?></p>
+						<p class="description"><?php esc_html_e( 'Embedding model used to generate local vector embeddings. Saving settings does not reset vectors.', 'pishtop-content-suggestion-with-ai' ); ?></p>
 					</div>
 				</div>
 
@@ -344,7 +375,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 					<label for="pishtop_ranking_model"><?php esc_html_e( 'LLM Re-ranking Model', 'pishtop-content-suggestion-with-ai' ); ?></label>
 					<div class="field-wrap">
 						<div style="display: flex; align-items: center; gap: 10px;">
-							<select id="pishtop_ranking_model" name="pishtop_ai_settings[ranking_model]" class="pishtop-model-select loading" style="flex-grow: 1; max-width: 450px;">
+							<select id="pishtop_ranking_model" name="pishtop_ai_settings[ranking_model]" class="pishtop-model-select loading" data-initial="<?php echo esc_attr( $settings['ranking_model'] ); ?>" data-active="<?php echo esc_attr( $pishtop_active_rank_model ); ?>" style="flex-grow: 1; max-width: 450px;">
 								<option value="<?php echo esc_attr( $settings['ranking_model'] ); ?>"><?php echo esc_html( $settings['ranking_model'] ); ?></option>
 							</select>
 							<button type="button" class="button button-secondary pishtop-update-models-btn" title="<?php esc_attr_e( 'Refresh dynamic models list from OpenRouter API', 'pishtop-content-suggestion-with-ai' ); ?>" style="height: 38px; display: inline-flex; align-items: center; justify-content: center; padding: 0 12px; gap: 6px;">
@@ -352,7 +383,29 @@ if ( ! defined( 'ABSPATH' ) ) {
 								<span><?php esc_html_e( 'Update Models', 'pishtop-content-suggestion-with-ai' ); ?></span>
 							</button>
 						</div>
-						<p class="description"><?php esc_html_e( 'Large Language Model used to evaluate and sort the final recommendations pool. More advanced models yield better suggestions but cost more.', 'pishtop-content-suggestion-with-ai' ); ?></p>
+						<div class="pishtop-active-model-box" style="margin-top: 8px; font-size: 13px; color: #475569;">
+							<span><?php esc_html_e( 'Active In-Use Model:', 'pishtop-content-suggestion-with-ai' ); ?></span>
+							<code style="background: #e2e8f0; padding: 2px 6px; border-radius: 4px; font-weight: 600; color: #0f172a;"><?php echo esc_html( $pishtop_active_rank_model ); ?></code>
+						</div>
+						<?php if ( $pishtop_rank_differs ) : ?>
+						<div id="pishtop-ranking-model-pending" class="pishtop-warning-box" style="margin-top: 10px; background: #eff6ff; border: 1px solid #3b82f6; border-radius: 6px; padding: 12px; color: #1e40af; max-width: 650px;">
+							<strong style="display: block; font-size: 14px; margin-bottom: 4px;"><?php esc_html_e( 'LLM Re-ranking Model Changed (Pending Activation)', 'pishtop-content-suggestion-with-ai' ); ?></strong>
+							<p style="margin: 0 0 10px 0; font-size: 13px; line-height: 1.4;">
+								<?php echo esc_html( sprintf( __( 'You selected "%s", but cached recommendations remain active under "%s". Saving settings preserves existing caches without resetting anything. To switch active model, clear recommendation caches, and start background re-ranking, press the button below.', 'pishtop-content-suggestion-with-ai' ), $pishtop_configured_rank_model, $pishtop_active_rank_model ) ); ?>
+							</p>
+							<button type="button" class="pishtop-btn pishtop-btn-danger pishtop-btn-trigger-rerank" style="padding: 6px 14px; font-size: 13px;">
+								<span class="btn-spinner hidden"></span>
+								<?php esc_html_e( 'Reset & Re-rank Recommendations', 'pishtop-content-suggestion-with-ai' ); ?>
+							</button>
+						</div>
+						<?php endif; ?>
+						<div id="pishtop-ranking-model-warning" class="pishtop-warning-box hidden" style="margin-top: 10px; background: #fffbeb; border: 1px solid #f59e0b; border-radius: 6px; padding: 12px; color: #b45309; max-width: 650px;">
+							<strong style="display: block; font-size: 14px; margin-bottom: 4px;"><?php esc_html_e( 'Notice: Changing Re-ranking Model', 'pishtop-content-suggestion-with-ai' ); ?></strong>
+							<p style="margin: 0; font-size: 13px; line-height: 1.4;">
+								<?php esc_html_e( 'Saving settings saves this model selection without clearing recommendation caches. Press "Reset & Re-rank Recommendations" when ready to clear caches and trigger re-ranking with the new model.', 'pishtop-content-suggestion-with-ai' ); ?>
+							</p>
+						</div>
+						<p class="description"><?php esc_html_e( 'Large Language Model used to evaluate and sort the final recommendations pool. Saving settings does not clear caches.', 'pishtop-content-suggestion-with-ai' ); ?></p>
 					</div>
 				</div>
 

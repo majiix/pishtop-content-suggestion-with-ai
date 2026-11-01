@@ -120,8 +120,8 @@ class Matching {
 	 */
 	private static function retrieve_and_rank( int $post_id, int $count, string $post_type = '' ) {
 		$settings = get_option( 'pishtop_ai_settings', [] );
-		$emb_model   = ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small';
-		$rank_model  = ! empty( $settings['ranking_model'] ) ? $settings['ranking_model'] : 'google/gemini-2.5-flash';
+		$emb_model   = ! empty( $settings['active_embedding_model'] ) ? $settings['active_embedding_model'] : ( ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small' );
+		$rank_model  = ! empty( $settings['active_ranking_model'] ) ? $settings['active_ranking_model'] : ( ! empty( $settings['ranking_model'] ) ? $settings['ranking_model'] : 'google/gemini-2.5-flash' );
 		$sql_ceiling = isset( $settings['max_pre_filtered_candidates'] ) ? intval( $settings['max_pre_filtered_candidates'] ) : 500;
 		$sim_limit   = isset( $settings['similarity_candidate_count'] ) ? intval( $settings['similarity_candidate_count'] ) : 50;
 
@@ -424,7 +424,7 @@ class Matching {
 		global $wpdb;
 		$settings = get_option( 'pishtop_ai_settings', [] );
 		$allowed_types = ! empty( $settings['indexed_post_types'] ) ? $settings['indexed_post_types'] : [ 'post' ];
-		$emb_model = ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small';
+		$emb_model = ! empty( $settings['active_embedding_model'] ) ? $settings['active_embedding_model'] : ( ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small' );
 		
 		$placeholders = implode( ',', array_fill( 0, count( $allowed_types ), '%s' ) );
 		

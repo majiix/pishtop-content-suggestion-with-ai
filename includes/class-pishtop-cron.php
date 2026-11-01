@@ -149,7 +149,7 @@ class Cron {
 				return;
 			}
 
-			$emb_model = ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small';
+			$emb_model = ! empty( $settings['active_embedding_model'] ) ? $settings['active_embedding_model'] : ( ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small' );
 
 			$text = Matching::build_post_text( $post_id );
 			if ( empty( $text ) ) {
@@ -212,46 +212,12 @@ class Cron {
 			$new_minutes = isset( $value['cron_interval_minutes'] ) ? intval( $value['cron_interval_minutes'] ) : 15;
 			$force_reschedule = ( $old_minutes !== $new_minutes );
 			$this->schedule_cron_events( $value, $force_reschedule );
-
-			// Check if only enable_cache toggle changed
-			$old_clean = is_array( $old_value ) ? $old_value : [];
-			$new_clean = is_array( $value ) ? $value : [];
-			unset( $old_clean['enable_cache'], $new_clean['enable_cache'] );
-
-			if ( $old_clean === $new_clean ) {
-				return; // Do not clear caches or increment version if only enable_cache changed
-			}
-
-			// Increment cache version to clear external object caches (e.g. Redis, Memcached)
-			$version = get_option( 'pishtop_rec_cache_version', 1 );
-			update_option( 'pishtop_rec_cache_version', intval( $version ) + 1 );
-
-			// Clear recommendation caches automatically when settings change so new options/model choices take effect immediately
-			global $wpdb;
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_pishtop_rec_%'" );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_timeout_pishtop_rec_%'" );
-			wp_cache_delete( 'pishtop_ranked_posts_count', 'pishtop_posts' );
-			\pishtop_log( 'INFO', 'Recommendation caches cleared automatically due to plugin settings modification.' );
 		}
 	}
 
 	public function schedule_cron_events_on_added_option( $option, $value ) {
 		if ( 'pishtop_ai_settings' === $option ) {
 			$this->schedule_cron_events( $value );
-
-			// Increment cache version to clear external object caches
-			$version = get_option( 'pishtop_rec_cache_version', 1 );
-			update_option( 'pishtop_rec_cache_version', intval( $version ) + 1 );
-
-			// Clear recommendation caches automatically when settings are added
-			global $wpdb;
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_pishtop_rec_%'" );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_timeout_pishtop_rec_%'" );
-			wp_cache_delete( 'pishtop_ranked_posts_count', 'pishtop_posts' );
 		}
 	}
 
@@ -310,7 +276,7 @@ class Cron {
 	 */
 	private function run_embedding_worker( $settings ) {
 		global $wpdb;
-		$emb_model = ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small';
+		$emb_model = ! empty( $settings['active_embedding_model'] ) ? $settings['active_embedding_model'] : ( ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small' );
 
 		$allowed_types = ! empty( $settings['indexed_post_types'] ) ? $settings['indexed_post_types'] : [ 'post' ];
 		if ( empty( $allowed_types ) ) {
@@ -370,7 +336,7 @@ class Cron {
 		}
 
 		global $wpdb;
-		$emb_model = ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small';
+		$emb_model = ! empty( $settings['active_embedding_model'] ) ? $settings['active_embedding_model'] : ( ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small' );
 		$allowed_types = ! empty( $settings['indexed_post_types'] ) ? $settings['indexed_post_types'] : [ 'post' ];
 		if ( empty( $allowed_types ) ) {
 			return;

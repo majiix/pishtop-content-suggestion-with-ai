@@ -31,6 +31,8 @@ class Admin {
 		// AJAX action handlers
 		add_action( 'wp_ajax_pishtop_clear_cache', [ $this, 'ajax_clear_cache' ] );
 		add_action( 'wp_ajax_pishtop_clear_embeddings', [ $this, 'ajax_clear_embeddings' ] );
+		add_action( 'wp_ajax_pishtop_reset_reindex_embeddings', [ $this, 'ajax_reset_and_reindex_embeddings' ] );
+		add_action( 'wp_ajax_pishtop_reset_rerank_recommendations', [ $this, 'ajax_reset_and_rerank_recommendations' ] );
 		add_action( 'wp_ajax_pishtop_clear_logs', [ $this, 'ajax_clear_logs' ] );
 		add_action( 'wp_ajax_pishtop_get_logs', [ $this, 'ajax_get_logs' ] );
 		add_action( 'wp_ajax_pishtop_load_models', [ $this, 'ajax_load_models' ] );
@@ -77,9 +79,11 @@ class Admin {
 				'cache_ttl_unit'                => 'hours',
 				'default_fallback'              => 'recent',
 				'embedding_model'               => 'openai/text-embedding-3-small',
+				'active_embedding_model'        => 'openai/text-embedding-3-small',
 				'embedding_fields'              => [ 'title', 'excerpt' ],
 				'ranking_fields'                => [ 'title', 'excerpt' ],
 				'ranking_model'                 => 'google/gemini-2.5-flash',
+				'active_ranking_model'          => 'google/gemini-2.5-flash',
 				'similarity_candidate_count'    => 50,
 				'llm_shortfall_behavior'        => 'fill_similarity',
 				'max_pre_filtered_candidates'   => 500,
@@ -147,6 +151,7 @@ Example valid output (no good matches): []",
 
 	public function sanitize_settings( $input ) {
 		$sanitized = [];
+		$existing  = get_option( 'pishtop_ai_settings', [] );
 
 		$sanitized['api_key'] = isset( $input['api_key'] ) ? sanitize_text_field( $input['api_key'] ) : '';
 		$sanitized['cache_ttl'] = isset( $input['cache_ttl'] ) ? max( 1, intval( $input['cache_ttl'] ) ) : 12;
@@ -154,6 +159,14 @@ Example valid output (no good matches): []",
 		$sanitized['default_fallback'] = isset( $input['default_fallback'] ) ? sanitize_text_field( $input['default_fallback'] ) : 'recent';
 		$sanitized['final_output_sort'] = isset( $input['final_output_sort'] ) ? sanitize_key( $input['final_output_sort'] ) : 'similarity';
 		$sanitized['embedding_model'] = isset( $input['embedding_model'] ) ? sanitize_text_field( $input['embedding_model'] ) : 'openai/text-embedding-3-small';
+		
+		// Active models are strictly preserved on settings save so existing data and queries remain untouched
+		$sanitized['active_embedding_model'] = ! empty( $existing['active_embedding_model'] )
+			? sanitize_text_field( $existing['active_embedding_model'] )
+			: ( ! empty( $existing['embedding_model'] ) ? sanitize_text_field( $existing['embedding_model'] ) : 'openai/text-embedding-3-small' );
+		$sanitized['active_ranking_model'] = ! empty( $existing['active_ranking_model'] )
+			? sanitize_text_field( $existing['active_ranking_model'] )
+			: ( ! empty( $existing['ranking_model'] ) ? sanitize_text_field( $existing['ranking_model'] ) : 'google/gemini-2.5-flash' );
 		
 		$sanitized['embedding_fields'] = [];
 		if ( isset( $input['embedding_fields'] ) && is_array( $input['embedding_fields'] ) ) {
@@ -244,11 +257,12 @@ Example valid output (no good matches): []",
 			wp_cache_set( $cache_key_total, $total_posts, 'pishtop_posts', 300 );
 		}
 
-		$cache_key_indexed = 'pishtop_indexed_posts_' . md5( serialize( $allowed_types ) );
+		$active_emb_model = ! empty( $settings['active_embedding_model'] ) ? $settings['active_embedding_model'] : ( ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small' );
+		$cache_key_indexed = 'pishtop_indexed_posts_' . md5( serialize( $allowed_types ) . '_' . $active_emb_model );
 		$indexed_posts = wp_cache_get( $cache_key_indexed, 'pishtop_posts' );
 		if ( false === $indexed_posts ) {
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
-			$indexed_posts_query = $wpdb->prepare( "SELECT COUNT(DISTINCT emb.post_id) FROM {$wpdb->prefix}pishtop_post_embeddings emb JOIN {$wpdb->posts} p ON emb.post_id = p.ID WHERE p.post_status = 'publish' AND p.post_type IN ($placeholders)", $allowed_types );
+			$indexed_posts_query = $wpdb->prepare( "SELECT COUNT(DISTINCT emb.post_id) FROM {$wpdb->prefix}pishtop_post_embeddings emb JOIN {$wpdb->posts} p ON emb.post_id = p.ID WHERE p.post_status = 'publish' AND p.post_type IN ($placeholders) AND emb.embedding_model = %s", array_merge( $allowed_types, [ $active_emb_model ] ) );
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
 			$indexed_posts = (int) $wpdb->get_var( $indexed_posts_query );
 			wp_cache_set( $cache_key_indexed, $indexed_posts, 'pishtop_posts', 300 );
@@ -365,6 +379,95 @@ Example valid output (no good matches): []",
 		} catch ( \Throwable $e ) {
 			\pishtop_log( 'ERROR', 'Exception in clear embeddings: ' . $e->getMessage() );
 			wp_send_json_error( __( 'Failed to clear embeddings database.', 'pishtop-content-suggestion-with-ai' ) );
+		}
+	}
+
+	public function ajax_reset_and_reindex_embeddings() {
+		try {
+			if ( ! check_ajax_referer( 'pishtop_admin_action', 'nonce', false ) ) {
+				wp_send_json_error( __( 'Unauthorized action.', 'pishtop-content-suggestion-with-ai' ) );
+			}
+			if ( ! current_user_can( 'manage_options' ) ) {
+				wp_send_json_error( __( 'Unauthorized action.', 'pishtop-content-suggestion-with-ai' ) );
+			}
+
+			$settings = get_option( 'pishtop_ai_settings', [] );
+			$target_model = ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small';
+
+			// Update active model and enable background embedding worker
+			$settings['active_embedding_model'] = $target_model;
+			$settings['enable_cron_embedding']  = 1;
+			update_option( 'pishtop_ai_settings', $settings );
+
+			global $wpdb;
+			// Clear all existing embeddings
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
+			$wpdb->query( "TRUNCATE TABLE {$wpdb->prefix}pishtop_post_embeddings" );
+
+			// Clear counts and unindexed caches
+			$allowed_types = ! empty( $settings['indexed_post_types'] ) ? $settings['indexed_post_types'] : [ 'post' ];
+			wp_cache_delete( 'pishtop_indexed_posts_' . md5( serialize( $allowed_types ) . '_' . $target_model ), 'pishtop_posts' );
+			wp_cache_delete( 'pishtop_indexed_posts_' . md5( serialize( $allowed_types ) ), 'pishtop_posts' );
+			wp_cache_delete( 'pishtop_has_unindexed', 'pishtop_posts' );
+
+			// Schedule immediate background cron event and spawn cron
+			if ( ! wp_next_scheduled( 'pishtop_ai_cron_worker_event' ) ) {
+				wp_schedule_single_event( time(), 'pishtop_ai_cron_worker_event' );
+			}
+			spawn_cron();
+
+			\pishtop_log( 'INFO', sprintf( 'Active embedding model switched to %s. Embeddings database cleared and background indexing scheduled.', $target_model ) );
+
+			/* translators: %s: target embedding model name */
+			wp_send_json_success( sprintf( __( 'Active embedding model updated to %s. Embeddings database cleared and background indexing scheduled.', 'pishtop-content-suggestion-with-ai' ), $target_model ) );
+		} catch ( \Throwable $e ) {
+			\pishtop_log( 'ERROR', 'Exception in reset and reindex embeddings: ' . $e->getMessage() );
+			wp_send_json_error( __( 'Failed to reset and start embedding.', 'pishtop-content-suggestion-with-ai' ) );
+		}
+	}
+
+	public function ajax_reset_and_rerank_recommendations() {
+		try {
+			if ( ! check_ajax_referer( 'pishtop_admin_action', 'nonce', false ) ) {
+				wp_send_json_error( __( 'Unauthorized action.', 'pishtop-content-suggestion-with-ai' ) );
+			}
+			if ( ! current_user_can( 'manage_options' ) ) {
+				wp_send_json_error( __( 'Unauthorized action.', 'pishtop-content-suggestion-with-ai' ) );
+			}
+
+			$settings = get_option( 'pishtop_ai_settings', [] );
+			$target_model = ! empty( $settings['ranking_model'] ) ? $settings['ranking_model'] : 'google/gemini-2.5-flash';
+
+			// Update active model and enable background ranking worker
+			$settings['active_ranking_model'] = $target_model;
+			$settings['enable_cron_ranking']  = 1;
+			update_option( 'pishtop_ai_settings', $settings );
+
+			// Increment cache version to invalidate external object caches (e.g. Redis, Memcached)
+			$version = get_option( 'pishtop_rec_cache_version', 1 );
+			update_option( 'pishtop_rec_cache_version', intval( $version ) + 1 );
+
+			global $wpdb;
+			// Delete all recommendation transients
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_pishtop_rec_%'" );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_timeout_pishtop_rec_%'" );
+			wp_cache_delete( 'pishtop_ranked_posts_count', 'pishtop_posts' );
+
+			// Schedule immediate background cron event and spawn cron
+			if ( ! wp_next_scheduled( 'pishtop_ai_cron_worker_event' ) ) {
+				wp_schedule_single_event( time(), 'pishtop_ai_cron_worker_event' );
+			}
+			spawn_cron();
+
+			\pishtop_log( 'INFO', sprintf( 'Active LLM re-ranking model switched to %s. Recommendation caches cleared and background re-ranking scheduled.', $target_model ) );
+
+			/* translators: %s: target LLM re-ranking model name */
+			wp_send_json_success( sprintf( __( 'Active LLM re-ranking model updated to %s. Recommendation caches cleared and background re-ranking scheduled.', 'pishtop-content-suggestion-with-ai' ), $target_model ) );
+		} catch ( \Throwable $e ) {
+			\pishtop_log( 'ERROR', 'Exception in reset and rerank recommendations: ' . $e->getMessage() );
+			wp_send_json_error( __( 'Failed to reset and start re-ranking.', 'pishtop-content-suggestion-with-ai' ) );
 		}
 	}
 

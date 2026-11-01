@@ -6,7 +6,7 @@ Tested up to: 7.1
 Requires PHP: 7.4
 WC requires at least: 7.0
 WC tested up to: 11.1.0
-Stable tag: 1.6.9
+Stable tag: 1.7.0
 License: GPLv2
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -124,6 +124,11 @@ The log table is capped at 5,000 rows. Pruning prunes old rows down to a configu
 * **Cron Indexing Settings:** Customize cron embedding batch size, cron ranking batch size, cron worker interval, post save indexing delay, and active indexes safety queues.
 
 == Changelog ==
+
+= 1.7.0 =
+* Introduce decoupled model architecture: separate configured models from active in-use models to ensure saving settings never resets or wipes existing embeddings or recommendation caches.
+* Add dedicated manual reset actions ("Reset & Re-index Embeddings" and "Reset & Re-rank Recommendations") to cleanly clear data and trigger background WP-Cron workers on demand.
+* Add pending model change warning banners with one-click reset action buttons.
 
 = 1.6.9 =
 * Declare official compatibility with WooCommerce 11.1.0, High-Performance Order Storage (HPOS), and Cart & Checkout Blocks via before_woocommerce_init.

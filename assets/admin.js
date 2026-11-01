@@ -126,7 +126,7 @@ jQuery(document).ready(function($) {
 		toggleCronWorkerFields();
 	});
 
-	// Warning warning box on embedding model change
+	// Warning box on embedding model change
 	$('#pishtop_embedding_model').on('change', function() {
 		var selected = $(this).val();
 		var initial = $(this).data('initial');
@@ -134,6 +134,17 @@ jQuery(document).ready(function($) {
 			$('#pishtop-embedding-model-warning').removeClass('hidden');
 		} else {
 			$('#pishtop-embedding-model-warning').addClass('hidden');
+		}
+	});
+
+	// Warning box on ranking model change
+	$('#pishtop_ranking_model').on('change', function() {
+		var selected = $(this).val();
+		var initial = $(this).data('initial');
+		if (selected && initial && selected !== initial) {
+			$('#pishtop-ranking-model-warning').removeClass('hidden');
+		} else {
+			$('#pishtop-ranking-model-warning').addClass('hidden');
 		}
 	});
 
@@ -271,7 +282,33 @@ jQuery(document).ready(function($) {
 		});
 	}
 
-	// Caches Clearing
+	// Maintenance & Reset Actions
+	$('#pishtop-reset-reindex-embeddings').on('click', function() {
+		runAjaxAction('pishtop-reset-reindex-embeddings', 'pishtop_reset_reindex_embeddings', {}, function() {
+			setTimeout(function() {
+				location.reload();
+			}, 1200);
+		});
+	});
+
+	$(document).on('click', '.pishtop-btn-trigger-reindex', function(e) {
+		e.preventDefault();
+		$('#pishtop-reset-reindex-embeddings').trigger('click');
+	});
+
+	$('#pishtop-reset-rerank-recommendations').on('click', function() {
+		runAjaxAction('pishtop-reset-rerank-recommendations', 'pishtop_reset_rerank_recommendations', {}, function() {
+			setTimeout(function() {
+				location.reload();
+			}, 1200);
+		});
+	});
+
+	$(document).on('click', '.pishtop-btn-trigger-rerank', function(e) {
+		e.preventDefault();
+		$('#pishtop-reset-rerank-recommendations').trigger('click');
+	});
+
 	$('#pishtop-clear-rec-caches').on('click', function() {
 		runAjaxAction('pishtop-clear-rec-caches', 'pishtop_clear_cache');
 	});

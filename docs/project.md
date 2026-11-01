@@ -62,11 +62,14 @@ WordPress plugin for AI-powered related post recommendations using OpenRouter.ai
 * Enhanced WooCommerce endpoint resolution supporting both `is_wc_endpoint_url( 'order-received' )` and `get_query_var( 'order-received' )` across classic and block checkout templates
 * Variation-aware cart transient cache keys incorporating product and variation IDs to prevent recommendation cache collisions
 * Live WooCommerce product catalog visibility checks preventing private, draft, or hidden items from rendering in frontend suggestion markup
+* Decoupled model architecture: separates configured models from active in-use models (`active_embedding_model` and `active_ranking_model`), ensuring saving plugin settings never resets or wipes existing embeddings or recommendation transients
+* Manual model reset and background indexing controls: dedicated admin actions ("Reset & Re-index Embeddings" and "Reset & Re-rank Recommendations") that update the active model, purge outdated data, and schedule background WP-Cron workers on demand
+* Dynamic pending model change banners: visual notices in the admin dashboard alerting administrators when a new model has been selected, with one-click reset buttons
 
 ## Verification Commands
-* standalone similarity and syntax check:
-  `php -f C:/Users/Espadana/.gemini/antigravity/brain/66a219a9-6cdf-4df6-b5e5-774495a551dd/scratch/test-standalone.php`
+* Settings save and model decouple verification:
+  `php -f scratch/test_settings_and_models.php`
+* Standalone similarity and syntax check:
+  `php -f ../test-standalone.php`
 * PHP syntax lint check:
-  `python C:\Users\Espadana\.gemini\antigravity\brain\e7b77469-ffe3-4826-b839-7c56da8b0483\scratch\lint.py`
-* PowerShell PHP syntax lint check:
-  `Get-ChildItem -Filter *.php -Recurse | ForEach-Object { php -l $_.FullName }`
+  `python -c "import subprocess, glob; [subprocess.run(['php', '-l', f], check=True) for f in glob.glob('**/*.php', recursive=True)]"`
