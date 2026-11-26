@@ -3,13 +3,25 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-$pishtop_active_emb_model     = ! empty( $settings['active_embedding_model'] ) ? $settings['active_embedding_model'] : ( $settings['embedding_model'] ?? 'openai/text-embedding-3-small' );
-$pishtop_configured_emb_model = $settings['embedding_model'] ?? 'openai/text-embedding-3-small';
-$pishtop_emb_differs          = ( $pishtop_active_emb_model !== $pishtop_configured_emb_model );
+$pishtop_all_providers          = \PishTop\AI\Providers::get_all();
+$pishtop_emb_providers          = \PishTop\AI\Providers::get_by_capability( 'embedding' );
+$pishtop_rank_providers         = \PishTop\AI\Providers::get_by_capability( 'ranking' );
+$pishtop_provider_keys          = is_array( $settings['provider_keys'] ?? null ) ? $settings['provider_keys'] : [];
+if ( empty( $pishtop_provider_keys['openrouter'] ) && ! empty( $settings['api_key'] ) ) {
+	$pishtop_provider_keys['openrouter'] = $settings['api_key'];
+}
 
-$pishtop_active_rank_model     = ! empty( $settings['active_ranking_model'] ) ? $settings['active_ranking_model'] : ( $settings['ranking_model'] ?? 'google/gemini-2.5-flash' );
-$pishtop_configured_rank_model = $settings['ranking_model'] ?? 'google/gemini-2.5-flash';
-$pishtop_rank_differs          = ( $pishtop_active_rank_model !== $pishtop_configured_rank_model );
+$pishtop_active_emb_provider     = ! empty( $settings['active_embedding_provider'] ) ? $settings['active_embedding_provider'] : ( $settings['embedding_provider'] ?? 'openrouter' );
+$pishtop_configured_emb_provider = $settings['embedding_provider'] ?? 'openrouter';
+$pishtop_active_emb_model        = ! empty( $settings['active_embedding_model'] ) ? $settings['active_embedding_model'] : ( $settings['embedding_model'] ?? 'openai/text-embedding-3-small' );
+$pishtop_configured_emb_model    = $settings['embedding_model'] ?? 'openai/text-embedding-3-small';
+$pishtop_emb_differs             = ( $pishtop_active_emb_model !== $pishtop_configured_emb_model ) || ( $pishtop_active_emb_provider !== $pishtop_configured_emb_provider );
+
+$pishtop_active_rank_provider     = ! empty( $settings['active_ranking_provider'] ) ? $settings['active_ranking_provider'] : ( $settings['ranking_provider'] ?? 'openrouter' );
+$pishtop_configured_rank_provider = $settings['ranking_provider'] ?? 'openrouter';
+$pishtop_active_rank_model        = ! empty( $settings['active_ranking_model'] ) ? $settings['active_ranking_model'] : ( $settings['ranking_model'] ?? 'google/gemini-2.5-flash' );
+$pishtop_configured_rank_model    = $settings['ranking_model'] ?? 'google/gemini-2.5-flash';
+$pishtop_rank_differs             = ( $pishtop_active_rank_model !== $pishtop_configured_rank_model ) || ( $pishtop_active_rank_provider !== $pishtop_configured_rank_provider );
 ?>
 <div class="wrap pishtop-admin-wrap">
 	<header class="pishtop-header">
@@ -17,7 +29,7 @@ $pishtop_rank_differs          = ( $pishtop_active_rank_model !== $pishtop_confi
 			<h1><?php esc_html_e( 'PishTop Content Suggestions', 'pishtop-content-suggestion-with-ai' ); ?></h1>
 			<span class="pishtop-badge"><?php echo esc_html( PISHTOP_AI_VERSION ); ?></span>
 		</div>
-		<p class="pishtop-subtitle"><?php esc_html_e( 'Next-generation semantic recommendations powered by local vector similarity & OpenRouter AI.', 'pishtop-content-suggestion-with-ai' ); ?></p>
+		<p class="pishtop-subtitle"><?php esc_html_e( 'Next-generation semantic recommendations powered by local vector similarity & multi-engine AI.', 'pishtop-content-suggestion-with-ai' ); ?></p>
 	</header>
 
 	<!-- Quick Stats Console -->
@@ -147,10 +159,62 @@ $pishtop_rank_differs          = ( $pishtop_active_rank_model !== $pishtop_confi
 			<div class="pishtop-card">
 				<h2><?php esc_html_e( 'General', 'pishtop-content-suggestion-with-ai' ); ?></h2>
 				<div class="form-row">
-					<label for="pishtop_api_key"><?php esc_html_e( 'OpenRouter API Key', 'pishtop-content-suggestion-with-ai' ); ?></label>
+					<label for="pishtop_credential_provider"><?php esc_html_e( 'AI Engine Credentials', 'pishtop-content-suggestion-with-ai' ); ?></label>
 					<div class="field-wrap">
-						<input type="password" id="pishtop_api_key" name="pishtop_ai_settings[api_key]" value="<?php echo esc_attr( $settings['api_key'] ); ?>" class="regular-text" placeholder="sk-or-v1-..." />
-						<p class="description"><?php esc_html_e( 'Enter your OpenRouter secret key. Obtain one from openrouter.ai.', 'pishtop-content-suggestion-with-ai' ); ?></p>
+						<select id="pishtop_credential_provider" class="regular-text" style="margin-bottom: 10px;">
+							<?php foreach ( $pishtop_all_providers as $pishtop_pid => $pishtop_pdef ) : ?>
+								<?php
+								$pishtop_has_key = ! empty( $pishtop_provider_keys[ $pishtop_pid ] ) || ( 'custom' === $pishtop_pid && ! empty( $settings['custom_base_url'] ) );
+								$pishtop_suffix  = $pishtop_has_key ? ' (' . __( 'Configured', 'pishtop-content-suggestion-with-ai' ) . ')' : '';
+								?>
+								<option value="<?php echo esc_attr( $pishtop_pid ); ?>" <?php selected( $pishtop_configured_emb_provider, $pishtop_pid ); ?>>
+									<?php echo esc_html( $pishtop_pdef['name'] . $pishtop_suffix ); ?>
+								</option>
+							<?php endforeach; ?>
+						</select>
+
+						<?php foreach ( $pishtop_all_providers as $pishtop_pid => $pishtop_pdef ) : ?>
+							<?php
+							$pishtop_key_val = $pishtop_provider_keys[ $pishtop_pid ] ?? '';
+							$pishtop_is_cur  = ( $pishtop_pid === $pishtop_configured_emb_provider );
+							?>
+							<div class="pishtop-provider-cred-panel" data-provider="<?php echo esc_attr( $pishtop_pid ); ?>" style="<?php echo $pishtop_is_cur ? '' : 'display:none;'; ?> padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; max-width: 520px;">
+								<?php if ( 'custom' === $pishtop_pid ) : ?>
+									<div style="margin-bottom: 10px;">
+										<label for="pishtop_custom_base_url" style="display:block; font-weight:600; margin-bottom:4px;"><?php esc_html_e( 'Custom Base URL (OpenAI-Compatible / Ollama)', 'pishtop-content-suggestion-with-ai' ); ?></label>
+										<input type="url" id="pishtop_custom_base_url" name="pishtop_ai_settings[custom_base_url]" value="<?php echo esc_attr( $settings['custom_base_url'] ?? '' ); ?>" class="regular-text" placeholder="http://localhost:11434/v1" style="width:100%;" />
+										<p class="description"><?php esc_html_e( 'Enter an HTTPS endpoint or http://localhost:11434/v1 for self-hosted Ollama.', 'pishtop-content-suggestion-with-ai' ); ?></p>
+									</div>
+								<?php endif; ?>
+
+								<?php if ( 'cloudflare' === $pishtop_pid ) : ?>
+									<div style="margin-bottom: 10px;">
+										<label for="pishtop_cloudflare_account_id" style="display:block; font-weight:600; margin-bottom:4px;"><?php esc_html_e( 'Cloudflare Account ID', 'pishtop-content-suggestion-with-ai' ); ?></label>
+										<input type="text" id="pishtop_cloudflare_account_id" name="pishtop_ai_settings[cloudflare_account_id]" value="<?php echo esc_attr( $settings['cloudflare_account_id'] ?? '' ); ?>" class="regular-text" placeholder="32-char hex Account ID" style="width:100%;" />
+									</div>
+								<?php endif; ?>
+
+								<label for="pishtop_api_key_<?php echo esc_attr( $pishtop_pid ); ?>" style="display:block; font-weight:600; margin-bottom:4px;">
+									<?php echo esc_html( sprintf( __( '%s API Key', 'pishtop-content-suggestion-with-ai' ), $pishtop_pdef['name'] ) ); ?>
+								</label>
+								<input type="password" id="pishtop_api_key_<?php echo esc_attr( $pishtop_pid ); ?>" name="pishtop_ai_settings[provider_keys][<?php echo esc_attr( $pishtop_pid ); ?>]" value="<?php echo esc_attr( $pishtop_key_val ); ?>" class="regular-text" placeholder="<?php echo esc_attr( $pishtop_pdef['key_placeholder'] ?? '' ); ?>" style="width:100%;" />
+								<?php if ( ! empty( $pishtop_pdef['website_url'] ) ) : ?>
+									<p class="description">
+										<?php
+										echo wp_kses(
+											sprintf(
+												/* translators: %s: provider website URL */
+												__( 'Credentials are stored per provider. Provider site: <a href="%1$s" target="_blank" rel="noopener noreferrer">%1$s</a>', 'pishtop-content-suggestion-with-ai' ),
+												esc_url( $pishtop_pdef['website_url'] )
+											),
+											[ 'a' => [ 'href' => [], 'target' => [], 'rel' => [] ] ]
+										);
+										?>
+									</p>
+								<?php endif; ?>
+							</div>
+						<?php endforeach; ?>
+						<p class="description"><?php esc_html_e( 'Select any AI engine above to enter or update its API key. Switching engines preserves all saved keys.', 'pishtop-content-suggestion-with-ai' ); ?></p>
 					</div>
 				</div>
 
@@ -204,7 +268,7 @@ $pishtop_rank_differs          = ( $pishtop_active_rank_model !== $pishtop_confi
 							<option value="recent" <?php selected( $settings['default_fallback'] ?? 'recent', 'recent' ); ?>><?php esc_html_e( 'Recent posts from same Target Post Type Filter', 'pishtop-content-suggestion-with-ai' ); ?></option>
 							<option value="hide" <?php selected( $settings['default_fallback'] ?? 'recent', 'hide' ); ?>><?php esc_html_e( 'Hide suggestion output entirely', 'pishtop-content-suggestion-with-ai' ); ?></option>
 						</select>
-						<p class="description"><?php esc_html_e( 'What to output when OpenRouter API is unreachable or daily quota runs out.', 'pishtop-content-suggestion-with-ai' ); ?></p>
+						<p class="description"><?php esc_html_e( 'What to output when the AI provider API is unreachable or daily quota runs out.', 'pishtop-content-suggestion-with-ai' ); ?></p>
 					</div>
 				</div>
 
@@ -272,20 +336,40 @@ $pishtop_rank_differs          = ( $pishtop_active_rank_model !== $pishtop_confi
 			<div class="pishtop-card">
 				<h2><?php esc_html_e( 'AI & Similarity Models', 'pishtop-content-suggestion-with-ai' ); ?></h2>
 				<div class="form-row">
+					<label for="pishtop_embedding_provider"><?php esc_html_e( 'Embedding Provider', 'pishtop-content-suggestion-with-ai' ); ?></label>
+					<div class="field-wrap">
+						<select id="pishtop_embedding_provider" name="pishtop_ai_settings[embedding_provider]" class="regular-text">
+							<?php foreach ( $pishtop_emb_providers as $pishtop_pid => $pishtop_pdef ) : ?>
+								<option value="<?php echo esc_attr( $pishtop_pid ); ?>" <?php selected( $pishtop_configured_emb_provider, $pishtop_pid ); ?>>
+									<?php echo esc_html( $pishtop_pdef['name'] ); ?>
+								</option>
+							<?php endforeach; ?>
+						</select>
+						<p class="description"><?php esc_html_e( 'Select the AI engine used to generate local vector embeddings.', 'pishtop-content-suggestion-with-ai' ); ?></p>
+					</div>
+				</div>
+				<div class="form-row">
 					<label for="pishtop_embedding_model"><?php esc_html_e( 'Embedding Model', 'pishtop-content-suggestion-with-ai' ); ?></label>
 					<div class="field-wrap">
 						<div style="display: flex; align-items: center; gap: 10px;">
 							<select id="pishtop_embedding_model" name="pishtop_ai_settings[embedding_model]" class="pishtop-model-select loading" data-initial="<?php echo esc_attr( $settings['embedding_model'] ); ?>" data-active="<?php echo esc_attr( $pishtop_active_emb_model ); ?>" style="flex-grow: 1; max-width: 450px;">
 								<option value="<?php echo esc_attr( $settings['embedding_model'] ); ?>"><?php echo esc_html( $settings['embedding_model'] ); ?></option>
 							</select>
-							<button type="button" class="button button-secondary pishtop-update-models-btn" title="<?php esc_attr_e( 'Refresh dynamic models list from OpenRouter API', 'pishtop-content-suggestion-with-ai' ); ?>" style="height: 38px; display: inline-flex; align-items: center; justify-content: center; padding: 0 12px; gap: 6px;">
+							<button type="button" class="button button-secondary pishtop-update-models-btn" data-model-type="embedding" title="<?php esc_attr_e( 'Refresh models list from selected provider', 'pishtop-content-suggestion-with-ai' ); ?>" style="height: 38px; display: inline-flex; align-items: center; justify-content: center; padding: 0 12px; gap: 6px;">
 								<svg class="btn-spinner hidden" viewBox="0 0 50 50" style="width: 16px; height: 16px; animation: rotate 2s linear infinite; margin: 0;"><circle class="path" cx="25" cy="25" r="20" fill="none" stroke="currentColor" stroke-width="5" style="stroke-linecap: round; stroke: currentColor;"></circle></svg>
 								<span><?php esc_html_e( 'Update Models', 'pishtop-content-suggestion-with-ai' ); ?></span>
 							</button>
 						</div>
+						<div style="margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+							<label style="font-size: 13px; display: inline-flex; align-items: center; gap: 5px;">
+								<input type="checkbox" class="pishtop-custom-model-toggle" data-target="#pishtop_embedding_model" />
+								<?php esc_html_e( 'Enter Custom Model ID', 'pishtop-content-suggestion-with-ai' ); ?>
+							</label>
+							<input type="text" class="regular-text pishtop-custom-model-input hidden" data-target="#pishtop_embedding_model" placeholder="<?php esc_attr_e( 'e.g. text-embedding-3-small or nomic-embed-text', 'pishtop-content-suggestion-with-ai' ); ?>" style="max-width: 320px;" />
+						</div>
 						<div class="pishtop-active-model-box" style="margin-top: 8px; font-size: 13px; color: #475569;">
-							<span><?php esc_html_e( 'Active In-Use Model:', 'pishtop-content-suggestion-with-ai' ); ?></span>
-							<code style="background: #e2e8f0; padding: 2px 6px; border-radius: 4px; font-weight: 600; color: #0f172a;"><?php echo esc_html( $pishtop_active_emb_model ); ?></code>
+							<span><?php esc_html_e( 'Active In-Use Engine & Model:', 'pishtop-content-suggestion-with-ai' ); ?></span>
+							<code style="background: #e2e8f0; padding: 2px 6px; border-radius: 4px; font-weight: 600; color: #0f172a;"><?php echo esc_html( $pishtop_active_emb_provider . ' / ' . $pishtop_active_emb_model ); ?></code>
 						</div>
 						<?php if ( $pishtop_emb_differs ) : ?>
 						<div id="pishtop-embedding-model-pending" class="pishtop-warning-box" style="margin-top: 10px; background: #eff6ff; border: 1px solid #3b82f6; border-radius: 6px; padding: 12px; color: #1e40af; max-width: 650px;">
@@ -337,7 +421,7 @@ $pishtop_rank_differs          = ( $pishtop_active_rank_model !== $pishtop_confi
 							<input type="checkbox" id="pishtop_enable_llm_reranking" name="pishtop_ai_settings[enable_llm_reranking]" value="1" <?php checked( $settings['enable_llm_reranking'] ?? 1 ); ?> class="pishtop-switch-input" />
 							<span class="pishtop-switch"></span>
 						</label>
-						<p class="description"><?php esc_html_e( 'If enabled, candidates will be re-ranked using OpenRouter LLM. If disabled, candidates are recommended based purely on vector similarity (embedding phase).', 'pishtop-content-suggestion-with-ai' ); ?></p>
+						<p class="description"><?php esc_html_e( 'If enabled, candidates will be re-ranked using the selected LLM provider. If disabled, candidates are recommended based purely on vector similarity (embedding phase).', 'pishtop-content-suggestion-with-ai' ); ?></p>
 					</div>
 				</div>
 
@@ -356,7 +440,7 @@ $pishtop_rank_differs          = ( $pishtop_active_rank_model !== $pishtop_confi
 							echo '<label class="checkbox-label"><input type="checkbox" name="pishtop_ai_settings[ranking_fields][]" value="' . esc_attr( $pishtop_val ) . '" ' . esc_attr( $pishtop_checked ) . '> ' . esc_html( $pishtop_label ) . '</label>';
 						}
 						?>
-						<p class="description"><?php esc_html_e( 'Fields sent as context to the OpenRouter re-ranking LLM for candidate selection.', 'pishtop-content-suggestion-with-ai' ); ?></p>
+						<p class="description"><?php esc_html_e( 'Fields sent as context to the re-ranking LLM for candidate selection.', 'pishtop-content-suggestion-with-ai' ); ?></p>
 					</div>
 				</div>
 
@@ -372,20 +456,41 @@ $pishtop_rank_differs          = ( $pishtop_active_rank_model !== $pishtop_confi
 				</div>
 
 				<div class="form-row row-llm-only">
+					<label for="pishtop_ranking_provider"><?php esc_html_e( 'LLM Re-ranking Provider', 'pishtop-content-suggestion-with-ai' ); ?></label>
+					<div class="field-wrap">
+						<select id="pishtop_ranking_provider" name="pishtop_ai_settings[ranking_provider]" class="regular-text">
+							<?php foreach ( $pishtop_rank_providers as $pishtop_pid => $pishtop_pdef ) : ?>
+								<option value="<?php echo esc_attr( $pishtop_pid ); ?>" <?php selected( $pishtop_configured_rank_provider, $pishtop_pid ); ?>>
+									<?php echo esc_html( $pishtop_pdef['name'] ); ?>
+								</option>
+							<?php endforeach; ?>
+						</select>
+						<p class="description"><?php esc_html_e( 'Select the AI engine used for final LLM candidate re-ranking.', 'pishtop-content-suggestion-with-ai' ); ?></p>
+					</div>
+				</div>
+
+				<div class="form-row row-llm-only">
 					<label for="pishtop_ranking_model"><?php esc_html_e( 'LLM Re-ranking Model', 'pishtop-content-suggestion-with-ai' ); ?></label>
 					<div class="field-wrap">
 						<div style="display: flex; align-items: center; gap: 10px;">
 							<select id="pishtop_ranking_model" name="pishtop_ai_settings[ranking_model]" class="pishtop-model-select loading" data-initial="<?php echo esc_attr( $settings['ranking_model'] ); ?>" data-active="<?php echo esc_attr( $pishtop_active_rank_model ); ?>" style="flex-grow: 1; max-width: 450px;">
 								<option value="<?php echo esc_attr( $settings['ranking_model'] ); ?>"><?php echo esc_html( $settings['ranking_model'] ); ?></option>
 							</select>
-							<button type="button" class="button button-secondary pishtop-update-models-btn" title="<?php esc_attr_e( 'Refresh dynamic models list from OpenRouter API', 'pishtop-content-suggestion-with-ai' ); ?>" style="height: 38px; display: inline-flex; align-items: center; justify-content: center; padding: 0 12px; gap: 6px;">
+							<button type="button" class="button button-secondary pishtop-update-models-btn" data-model-type="ranking" title="<?php esc_attr_e( 'Refresh models list from selected provider', 'pishtop-content-suggestion-with-ai' ); ?>" style="height: 38px; display: inline-flex; align-items: center; justify-content: center; padding: 0 12px; gap: 6px;">
 								<svg class="btn-spinner hidden" viewBox="0 0 50 50" style="width: 16px; height: 16px; animation: rotate 2s linear infinite; margin: 0;"><circle class="path" cx="25" cy="25" r="20" fill="none" stroke="currentColor" stroke-width="5" style="stroke-linecap: round; stroke: currentColor;"></circle></svg>
 								<span><?php esc_html_e( 'Update Models', 'pishtop-content-suggestion-with-ai' ); ?></span>
 							</button>
 						</div>
+						<div style="margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+							<label style="font-size: 13px; display: inline-flex; align-items: center; gap: 5px;">
+								<input type="checkbox" class="pishtop-custom-model-toggle" data-target="#pishtop_ranking_model" />
+								<?php esc_html_e( 'Enter Custom Model ID', 'pishtop-content-suggestion-with-ai' ); ?>
+							</label>
+							<input type="text" class="regular-text pishtop-custom-model-input hidden" data-target="#pishtop_ranking_model" placeholder="<?php esc_attr_e( 'e.g. gpt-4o-mini or llama3.2', 'pishtop-content-suggestion-with-ai' ); ?>" style="max-width: 320px;" />
+						</div>
 						<div class="pishtop-active-model-box" style="margin-top: 8px; font-size: 13px; color: #475569;">
-							<span><?php esc_html_e( 'Active In-Use Model:', 'pishtop-content-suggestion-with-ai' ); ?></span>
-							<code style="background: #e2e8f0; padding: 2px 6px; border-radius: 4px; font-weight: 600; color: #0f172a;"><?php echo esc_html( $pishtop_active_rank_model ); ?></code>
+							<span><?php esc_html_e( 'Active In-Use Engine & Model:', 'pishtop-content-suggestion-with-ai' ); ?></span>
+							<code style="background: #e2e8f0; padding: 2px 6px; border-radius: 4px; font-weight: 600; color: #0f172a;"><?php echo esc_html( $pishtop_active_rank_provider . ' / ' . $pishtop_active_rank_model ); ?></code>
 						</div>
 						<?php if ( $pishtop_rank_differs ) : ?>
 						<div id="pishtop-ranking-model-pending" class="pishtop-warning-box" style="margin-top: 10px; background: #eff6ff; border: 1px solid #3b82f6; border-radius: 6px; padding: 12px; color: #1e40af; max-width: 650px;">

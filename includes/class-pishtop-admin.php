@@ -75,6 +75,13 @@ class Admin {
 		if ( false === get_option( 'pishtop_ai_settings' ) ) {
 			update_option( 'pishtop_ai_settings', [
 				'api_key'                       => '',
+				'provider_keys'                 => [],
+				'cloudflare_account_id'         => '',
+				'custom_base_url'               => '',
+				'embedding_provider'            => 'openrouter',
+				'active_embedding_provider'     => 'openrouter',
+				'ranking_provider'              => 'openrouter',
+				'active_ranking_provider'       => 'openrouter',
 				'cache_ttl'                     => 12,
 				'cache_ttl_unit'                => 'hours',
 				'default_fallback'              => 'recent',
@@ -153,14 +160,48 @@ Example valid output (no good matches): []",
 		$sanitized = [];
 		$existing  = get_option( 'pishtop_ai_settings', [] );
 
-		$sanitized['api_key'] = isset( $input['api_key'] ) ? sanitize_text_field( $input['api_key'] ) : '';
+		$sanitized['provider_keys'] = [];
+		if ( isset( $input['provider_keys'] ) && is_array( $input['provider_keys'] ) ) {
+			foreach ( $input['provider_keys'] as $pid => $pval ) {
+				$pid = sanitize_key( $pid );
+				if ( Providers::exists( $pid ) ) {
+					$sanitized['provider_keys'][ $pid ] = sanitize_text_field( $pval );
+				}
+			}
+		} elseif ( ! empty( $existing['provider_keys'] ) && is_array( $existing['provider_keys'] ) ) {
+			$sanitized['provider_keys'] = $existing['provider_keys'];
+		}
+
+		// Backward-compatible legacy api_key <-> openrouter key sync
+		if ( isset( $input['api_key'] ) && '' !== $input['api_key'] && empty( $sanitized['provider_keys']['openrouter'] ) ) {
+			$sanitized['provider_keys']['openrouter'] = sanitize_text_field( $input['api_key'] );
+		}
+		$sanitized['api_key'] = $sanitized['provider_keys']['openrouter'] ?? ( isset( $input['api_key'] ) ? sanitize_text_field( $input['api_key'] ) : '' );
+
+		$sanitized['cloudflare_account_id'] = isset( $input['cloudflare_account_id'] ) ? sanitize_text_field( $input['cloudflare_account_id'] ) : ( $existing['cloudflare_account_id'] ?? '' );
+		$sanitized['custom_base_url']       = isset( $input['custom_base_url'] ) ? Providers::validate_custom_base_url( (string) $input['custom_base_url'] ) : ( $existing['custom_base_url'] ?? '' );
+
+		$emb_provider = isset( $input['embedding_provider'] ) ? sanitize_key( $input['embedding_provider'] ) : 'openrouter';
+		$emb_def      = Providers::get( $emb_provider );
+		$sanitized['embedding_provider'] = in_array( 'embedding', $emb_def['capabilities'], true ) ? $emb_def['id'] : 'openrouter';
+
+		$rank_provider = isset( $input['ranking_provider'] ) ? sanitize_key( $input['ranking_provider'] ) : 'openrouter';
+		$rank_def      = Providers::get( $rank_provider );
+		$sanitized['ranking_provider'] = in_array( 'ranking', $rank_def['capabilities'], true ) ? $rank_def['id'] : 'openrouter';
+
 		$sanitized['cache_ttl'] = isset( $input['cache_ttl'] ) ? max( 1, intval( $input['cache_ttl'] ) ) : 12;
 		$sanitized['cache_ttl_unit'] = isset( $input['cache_ttl_unit'] ) ? sanitize_key( $input['cache_ttl_unit'] ) : 'hours';
 		$sanitized['default_fallback'] = isset( $input['default_fallback'] ) ? sanitize_text_field( $input['default_fallback'] ) : 'recent';
 		$sanitized['final_output_sort'] = isset( $input['final_output_sort'] ) ? sanitize_key( $input['final_output_sort'] ) : 'similarity';
 		$sanitized['embedding_model'] = isset( $input['embedding_model'] ) ? sanitize_text_field( $input['embedding_model'] ) : 'openai/text-embedding-3-small';
 		
-		// Active models are strictly preserved on settings save so existing data and queries remain untouched
+		// Active providers & models are strictly preserved on settings save so existing data and queries remain untouched
+		$sanitized['active_embedding_provider'] = ! empty( $existing['active_embedding_provider'] )
+			? sanitize_key( $existing['active_embedding_provider'] )
+			: ( ! empty( $existing['embedding_provider'] ) ? sanitize_key( $existing['embedding_provider'] ) : 'openrouter' );
+		$sanitized['active_ranking_provider'] = ! empty( $existing['active_ranking_provider'] )
+			? sanitize_key( $existing['active_ranking_provider'] )
+			: ( ! empty( $existing['ranking_provider'] ) ? sanitize_key( $existing['ranking_provider'] ) : 'openrouter' );
 		$sanitized['active_embedding_model'] = ! empty( $existing['active_embedding_model'] )
 			? sanitize_text_field( $existing['active_embedding_model'] )
 			: ( ! empty( $existing['embedding_model'] ) ? sanitize_text_field( $existing['embedding_model'] ) : 'openai/text-embedding-3-small' );
@@ -391,12 +432,14 @@ Example valid output (no good matches): []",
 				wp_send_json_error( __( 'Unauthorized action.', 'pishtop-content-suggestion-with-ai' ) );
 			}
 
-			$settings = get_option( 'pishtop_ai_settings', [] );
-			$target_model = ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small';
+			$settings        = get_option( 'pishtop_ai_settings', [] );
+			$target_provider = ! empty( $settings['embedding_provider'] ) ? $settings['embedding_provider'] : 'openrouter';
+			$target_model    = ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : Providers::get( $target_provider )['default_embedding'];
 
-			// Update active model and enable background embedding worker
-			$settings['active_embedding_model'] = $target_model;
-			$settings['enable_cron_embedding']  = 1;
+			// Update active provider & model and enable background embedding worker
+			$settings['active_embedding_provider'] = $target_provider;
+			$settings['active_embedding_model']    = $target_model;
+			$settings['enable_cron_embedding']     = 1;
 			update_option( 'pishtop_ai_settings', $settings );
 
 			global $wpdb;
@@ -435,12 +478,14 @@ Example valid output (no good matches): []",
 				wp_send_json_error( __( 'Unauthorized action.', 'pishtop-content-suggestion-with-ai' ) );
 			}
 
-			$settings = get_option( 'pishtop_ai_settings', [] );
-			$target_model = ! empty( $settings['ranking_model'] ) ? $settings['ranking_model'] : 'google/gemini-2.5-flash';
+			$settings        = get_option( 'pishtop_ai_settings', [] );
+			$target_provider = ! empty( $settings['ranking_provider'] ) ? $settings['ranking_provider'] : 'openrouter';
+			$target_model    = ! empty( $settings['ranking_model'] ) ? $settings['ranking_model'] : Providers::get( $target_provider )['default_ranking'];
 
-			// Update active model and enable background ranking worker
-			$settings['active_ranking_model'] = $target_model;
-			$settings['enable_cron_ranking']  = 1;
+			// Update active provider & model and enable background ranking worker
+			$settings['active_ranking_provider'] = $target_provider;
+			$settings['active_ranking_model']    = $target_model;
+			$settings['enable_cron_ranking']     = 1;
 			update_option( 'pishtop_ai_settings', $settings );
 
 			// Increment cache version to invalidate external object caches (e.g. Redis, Memcached)
@@ -559,18 +604,25 @@ Example valid output (no good matches): []",
 				wp_send_json_error( __( 'Unauthorized action.', 'pishtop-content-suggestion-with-ai' ) );
 			}
 
+			$settings      = get_option( 'pishtop_ai_settings', [] );
+			$emb_provider  = isset( $_GET['embedding_provider'] ) ? sanitize_key( wp_unslash( $_GET['embedding_provider'] ) ) : ( $settings['embedding_provider'] ?? 'openrouter' );
+			$rank_provider = isset( $_GET['ranking_provider'] ) ? sanitize_key( wp_unslash( $_GET['ranking_provider'] ) ) : ( $settings['ranking_provider'] ?? 'openrouter' );
+			$only_type     = isset( $_GET['type'] ) ? sanitize_key( wp_unslash( $_GET['type'] ) ) : '';
+
 			if ( ! empty( $_GET['force_refresh'] ) ) {
-				delete_transient( 'pishtop_openrouter_embedding_models' );
-				delete_transient( 'pishtop_openrouter_ranking_models' );
+				delete_transient( 'pishtop_models_' . sanitize_key( $emb_provider ) . '_embedding' );
+				delete_transient( 'pishtop_models_' . sanitize_key( $rank_provider ) . '_ranking' );
 			}
 
-			$embeddings = API::get_openrouter_embedding_models();
-			$rankings   = API::get_openrouter_ranking_models();
+			$payload = [];
+			if ( 'ranking' !== $only_type ) {
+				$payload['embeddings'] = API::get_models_for_provider( $emb_provider, 'embedding' );
+			}
+			if ( 'embedding' !== $only_type ) {
+				$payload['rankings'] = API::get_models_for_provider( $rank_provider, 'ranking' );
+			}
 
-			wp_send_json_success( [
-				'embeddings' => $embeddings,
-				'rankings'   => $rankings,
-			] );
+			wp_send_json_success( $payload );
 		} catch ( \Throwable $e ) {
 			\pishtop_log( 'ERROR', 'Exception in load models: ' . $e->getMessage() );
 			wp_send_json_error( __( 'Failed to load models.', 'pishtop-content-suggestion-with-ai' ) );

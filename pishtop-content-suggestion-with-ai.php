@@ -2,8 +2,8 @@
 /**
  * Plugin Name: PishTop Content Suggestion with AI
  * Plugin URI:  https://wordpress.org/plugins/pishtop-content-suggestion-with-ai
- * Description: AI-powered related post recommendations using OpenRouter.ai and local vector embeddings.
- * Version:     1.7.0
+ * Description: AI-powered related post recommendations using multiple AI engines (OpenRouter, OpenAI, Gemini, Cohere, Groq, Voyage, Jina, local Ollama, and more) and local vector embeddings.
+ * Version:     1.8.0
  * Author:      micromax
  * License:     GPL2
  * Text Domain: pishtop-content-suggestion-with-ai
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PISHTOP_AI_VERSION', '1.7.0' );
+define( 'PISHTOP_AI_VERSION', '1.8.0' );
 define( 'PISHTOP_AI_PATH', plugin_dir_path( __FILE__ ) );
 define( 'PISHTOP_AI_URL', plugin_dir_url( __FILE__ ) );
 
@@ -58,8 +58,9 @@ function pishtop_log( string $level, string $message, $context = null ) {
  */
 function pishtop_get_embedding( string $text ) {
 	$settings = get_option( 'pishtop_ai_settings', [] );
-	$model = ! empty( $settings['active_embedding_model'] ) ? $settings['active_embedding_model'] : ( ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small' );
-	return \PishTop\AI\API::get_embedding( $text, $model );
+	$provider = ! empty( $settings['active_embedding_provider'] ) ? $settings['active_embedding_provider'] : ( ! empty( $settings['embedding_provider'] ) ? $settings['embedding_provider'] : 'openrouter' );
+	$model    = ! empty( $settings['active_embedding_model'] ) ? $settings['active_embedding_model'] : ( ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small' );
+	return \PishTop\AI\API::get_embedding( $text, $model, 0, $provider );
 }
 
 // Simple Autoloader

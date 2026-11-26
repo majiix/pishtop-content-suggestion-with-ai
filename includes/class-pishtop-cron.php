@@ -149,7 +149,8 @@ class Cron {
 				return;
 			}
 
-			$emb_model = ! empty( $settings['active_embedding_model'] ) ? $settings['active_embedding_model'] : ( ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small' );
+			$emb_provider = ! empty( $settings['active_embedding_provider'] ) ? $settings['active_embedding_provider'] : ( ! empty( $settings['embedding_provider'] ) ? $settings['embedding_provider'] : 'openrouter' );
+			$emb_model    = ! empty( $settings['active_embedding_model'] ) ? $settings['active_embedding_model'] : ( ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small' );
 
 			$text = Matching::build_post_text( $post_id );
 			if ( empty( $text ) ) {
@@ -162,7 +163,7 @@ class Cron {
 				return; // Already up to date
 			}
 
-			$vector = API::get_embedding( $text, $emb_model, $post_id );
+			$vector = API::get_embedding( $text, $emb_model, $post_id, $emb_provider );
 			if ( is_wp_error( $vector ) ) {
 				\pishtop_log( 'ERROR', "Background save_post event indexing failed for post ID {$post_id} using model {$emb_model}: " . $vector->get_error_message() );
 				return;
@@ -276,7 +277,8 @@ class Cron {
 	 */
 	private function run_embedding_worker( $settings ) {
 		global $wpdb;
-		$emb_model = ! empty( $settings['active_embedding_model'] ) ? $settings['active_embedding_model'] : ( ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small' );
+		$emb_provider = ! empty( $settings['active_embedding_provider'] ) ? $settings['active_embedding_provider'] : ( ! empty( $settings['embedding_provider'] ) ? $settings['embedding_provider'] : 'openrouter' );
+		$emb_model    = ! empty( $settings['active_embedding_model'] ) ? $settings['active_embedding_model'] : ( ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small' );
 
 		$allowed_types = ! empty( $settings['indexed_post_types'] ) ? $settings['indexed_post_types'] : [ 'post' ];
 		if ( empty( $allowed_types ) ) {
@@ -313,7 +315,7 @@ class Cron {
 				continue;
 			}
 
-			$vector = API::get_embedding( $text, $emb_model, $post_id );
+			$vector = API::get_embedding( $text, $emb_model, $post_id, $emb_provider );
 			if ( is_wp_error( $vector ) ) {
 				\pishtop_log( 'ERROR', "Background periodic cron worker indexing failed for post ID {$post_id} using model {$emb_model}: " . $vector->get_error_message() );
 				continue;
@@ -336,7 +338,8 @@ class Cron {
 		}
 
 		global $wpdb;
-		$emb_model = ! empty( $settings['active_embedding_model'] ) ? $settings['active_embedding_model'] : ( ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small' );
+		$emb_provider = ! empty( $settings['active_embedding_provider'] ) ? $settings['active_embedding_provider'] : ( ! empty( $settings['embedding_provider'] ) ? $settings['embedding_provider'] : 'openrouter' );
+		$emb_model    = ! empty( $settings['active_embedding_model'] ) ? $settings['active_embedding_model'] : ( ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small' );
 		$allowed_types = ! empty( $settings['indexed_post_types'] ) ? $settings['indexed_post_types'] : [ 'post' ];
 		if ( empty( $allowed_types ) ) {
 			return;

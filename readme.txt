@@ -6,7 +6,7 @@ Tested up to: 7.1
 Requires PHP: 7.4
 WC requires at least: 7.0
 WC tested up to: 11.1.0
-Stable tag: 1.7.0
+Stable tag: 1.8.0
 License: GPLv2
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -35,16 +35,35 @@ To achieve maximum precision, the plugin performs local similarity pre-filtering
 
 == External Services ==
 
-This plugin relies on the third-party API service OpenRouter (openrouter.ai) to generate vector embeddings and perform LLM re-ranking of content suggestions.
+This plugin can connect to one or more third-party AI API services that you explicitly configure to generate vector embeddings, perform LLM re-ranking, and/or fetch available model lists. Data sent includes post title, excerpt, content, taxonomies, and/or custom fields during indexing or recommendation retrieval.
 
-Specifically, it makes remote requests to:
-* **https://openrouter.ai/api/v1/embeddings** (Sends post title, excerpt, content, taxonomies, and/or custom fields to generate numeric representation vectors of the content when a post is created/updated or during background indexing).
-* **https://openrouter.ai/api/v1/chat/completions** (Sends post text and lists of recommendation candidate metadata to rank recommendations dynamically upon content retrieval).
-* **https://openrouter.ai/api/v1/models** (Fetches list of available LLM and embedding models in the admin settings dashboard).
-
-Use of these services is subject to the OpenRouter Terms of Service and Privacy Policy:
-* **OpenRouter Terms of Service:** https://openrouter.ai/terms
-* **OpenRouter Privacy Policy:** https://openrouter.ai/privacy
+Supported AI engines and their service links:
+* **OpenRouter** (`https://openrouter.ai`) - Terms: https://openrouter.ai/terms, Privacy: https://openrouter.ai/privacy
+* **OpenAI Direct** (`https://api.openai.com`) - Terms: https://openai.com/policies/terms-of-use, Privacy: https://openai.com/policies/privacy-policy
+* **Google Gemini Direct** (`https://generativelanguage.googleapis.com`) - Terms: https://ai.google.dev/terms, Privacy: https://policies.google.com/privacy
+* **Jina AI** (`https://api.jina.ai`) - Website: https://jina.ai/
+* **Voyage AI** (`https://api.voyageai.com`) - Website: https://www.voyageai.com/
+* **Cohere** (`https://api.cohere.com`) - Terms: https://cohere.com/terms-of-use, Privacy: https://cohere.com/privacy
+* **Groq** (`https://api.groq.com`) - Terms: https://groq.com/terms-of-use/, Privacy: https://groq.com/privacy-policy/
+* **AvalAI** (`https://api.avalai.ir`) - Website: https://avalai.ir/
+* **GapGPT** (`https://api.gapgpt.app`) - Website: https://gapgpt.app/
+* **NVIDIA NIM** (`https://integrate.api.nvidia.com`) - Website: https://build.nvidia.com/
+* **Mistral AI** (`https://api.mistral.ai`) - Terms: https://mistral.ai/terms/
+* **Together AI** (`https://api.together.xyz`) - Website: https://www.together.ai/
+* **Fireworks AI** (`https://api.fireworks.ai`) - Website: https://fireworks.ai/
+* **TwelveLabs** (`https://api.twelvelabs.io`) - Website: https://www.twelvelabs.io/
+* **xAI (Grok)** (`https://api.x.ai`) - Website: https://x.ai/
+* **Alibaba Cloud Model Studio (Qwen DashScope)** (`https://dashscope-intl.aliyuncs.com`) - Website: https://www.alibabacloud.com/
+* **Cloudflare Workers AI** (`https://api.cloudflare.com`) - Website: https://www.cloudflare.com/
+* **ArvanCloud AI** (`https://api.arvancloudai.ir`) - Website: https://www.arvancloud.ir/
+* **MetisAI** (`https://api.metisai.ir`) - Website: https://metisai.ir/
+* **Liara AI** (`https://ai.liara.ir`) - Website: https://liara.ir/
+* **HeroAI** (`https://api.heroai.ir`) - Website: https://heroai.ir/
+* **TalkBot** (`https://api.talkbot.ir`) - Website: https://talkbot.ir/
+* **CupAI** (`https://api.cupai.ir`) - Website: https://cupai.ir/
+* **Hooshang** (`https://hushang.cloud`) - Website: https://hushang.cloud/
+* **Hormouz** (`https://api.hormouz.net`) - Website: https://api.hormouz.net/
+* **Custom OpenAI-Compatible Endpoint / Self-Hosted Ollama** - Sends requests only to the HTTPS (or localhost Ollama) Base URL you explicitly configure.
 
 == Installation ==
 
@@ -124,6 +143,11 @@ The log table is capped at 5,000 rows. Pruning prunes old rows down to a configu
 * **Cron Indexing Settings:** Customize cron embedding batch size, cron ranking batch size, cron worker interval, post save indexing delay, and active indexes safety queues.
 
 == Changelog ==
+
+= 1.8.0 =
+* Add multi-engine AI provider support (26 engines): OpenRouter, OpenAI Direct, Google Gemini Direct, Jina AI, Voyage AI, Cohere, Groq, AvalAI, GapGPT, NVIDIA NIM, Mistral AI, Together AI, Fireworks AI, TwelveLabs, xAI (Grok), Alibaba Cloud Model Studio (Qwen DashScope), Cloudflare Workers AI, ArvanCloud AI, MetisAI, Liara AI, HeroAI, TalkBot, CupAI, Hooshang, Hormouz, and Custom OpenAI-Compatible / Self-Hosted Ollama.
+* Support separate Embedding and LLM Re-ranking providers with per-provider API key storage, Cloudflare Account ID, and validated Custom Base URLs.
+* Add hybrid dynamic + curated model discovery and custom model ID entry for both Embedding and Ranking models.
 
 = 1.7.0 =
 * Introduce decoupled model architecture: separate configured models from active in-use models to ensure saving settings never resets or wipes existing embeddings or recommendation caches.

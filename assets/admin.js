@@ -179,17 +179,55 @@ jQuery(document).ready(function($) {
 		}
 	}
 
-	// Load OpenRouter models asynchronously via AJAX
-	function loadOpenRouterModels(forceRefresh) {
+	// Switch visible credential panel when provider selector changes
+	$(document).on('change', '#pishtop_credential_provider', function() {
+		var selected = $(this).val();
+		$('.pishtop-provider-cred-panel').hide();
+		$('.pishtop-provider-cred-panel[data-provider="' + selected + '"]').show();
+	});
+
+	// Custom model ID toggle and sync
+	$(document).on('change', '.pishtop-custom-model-toggle', function() {
+		var targetSel = $(this).data('target');
+		var $input = $('.pishtop-custom-model-input[data-target="' + targetSel + '"]');
+		var $select = $(targetSel);
+		if ($(this).is(':checked')) {
+			$input.val($select.val()).removeClass('hidden').focus();
+		} else {
+			$input.addClass('hidden');
+		}
+	});
+
+	$(document).on('input', '.pishtop-custom-model-input', function() {
+		var targetSel = $(this).data('target');
+		var customVal = $.trim($(this).val());
+		var $select = $(targetSel);
+		if (!customVal) {
+			return;
+		}
+		if ($select.find('option[value="' + customVal.replace(/"/g, '\\"') + '"]').length === 0) {
+			$select.append($('<option></option>').val(customVal).text(customVal + ' (Custom)'));
+		}
+		$select.val(customVal).trigger('change');
+	});
+
+	// Populate Dynamic Models Dropdowns on load & provider change
+	function loadProviderModels(forceRefresh, onlyType) {
 		var $embSelect = $('#pishtop_embedding_model');
 		var $rankSelect = $('#pishtop_ranking_model');
+		var embProvider = $('#pishtop_embedding_provider').val() || 'openrouter';
+		var rankProvider = $('#pishtop_ranking_provider').val() || 'openrouter';
 
 		var selectedEmb = $embSelect.val();
 		var selectedRank = $rankSelect.val();
 
 		if (forceRefresh) {
-			$embSelect.addClass('loading');
-			$rankSelect.addClass('loading');
+			if (onlyType !== 'ranking') {
+				$embSelect.addClass('loading');
+			}
+			if (onlyType !== 'embedding') {
+				$rankSelect.addClass('loading');
+			}
 			$('.pishtop-update-models-btn .btn-spinner').removeClass('hidden');
 			$('.pishtop-update-models-btn').prop('disabled', true);
 		}
@@ -197,22 +235,40 @@ jQuery(document).ready(function($) {
 		$.get(pishtopSettings.ajaxUrl, {
 			action: 'pishtop_load_models',
 			nonce: pishtopSettings.nonce,
+			embedding_provider: embProvider,
+			ranking_provider: rankProvider,
+			type: onlyType || '',
 			force_refresh: forceRefresh ? 1 : 0
 		}, function(response) {
 			if (response.success) {
-				$embSelect.empty().removeClass('loading');
-				$.each(response.data.embeddings, function(i, model) {
-					var selectedAttr = (model.id === selectedEmb) ? 'selected="selected"' : '';
-					$embSelect.append('<option value="' + model.id + '" ' + selectedAttr + '>' + model.name + '</option>');
-				});
+				if (response.data.embeddings) {
+					$embSelect.empty().removeClass('loading');
+					var embFound = false;
+					$.each(response.data.embeddings, function(i, model) {
+						var isSel = (model.id === selectedEmb);
+						if (isSel) { embFound = true; }
+						$embSelect.append($('<option></option>').val(model.id).text(model.name).prop('selected', isSel));
+					});
+					if (!embFound && selectedEmb && !onlyType) {
+						$embSelect.append($('<option></option>').val(selectedEmb).text(selectedEmb + ' (Custom)').prop('selected', true));
+					}
+				}
 
-				$rankSelect.empty().removeClass('loading');
-				$.each(response.data.rankings, function(i, model) {
-					var selectedAttr = (model.id === selectedRank) ? 'selected="selected"' : '';
-					$rankSelect.append('<option value="' + model.id + '" ' + selectedAttr + '>' + model.name + '</option>');
-				});
+				if (response.data.rankings) {
+					$rankSelect.empty().removeClass('loading');
+					var rankFound = false;
+					$.each(response.data.rankings, function(i, model) {
+						var isSel = (model.id === selectedRank);
+						if (isSel) { rankFound = true; }
+						$rankSelect.append($('<option></option>').val(model.id).text(model.name).prop('selected', isSel));
+					});
+					if (!rankFound && selectedRank && !onlyType) {
+						$rankSelect.append($('<option></option>').val(selectedRank).text(selectedRank + ' (Custom)').prop('selected', true));
+					}
+				}
+
 				if (forceRefresh) {
-					showNotification("OpenRouter models list updated successfully.", "success");
+					showNotification("Models list updated successfully.", "success");
 				}
 			} else {
 				$embSelect.removeClass('loading');
@@ -235,12 +291,21 @@ jQuery(document).ready(function($) {
 		});
 	}
 
-	loadOpenRouterModels();
+	loadProviderModels(false, '');
+
+	$(document).on('change', '#pishtop_embedding_provider', function() {
+		loadProviderModels(false, 'embedding');
+	});
+
+	$(document).on('change', '#pishtop_ranking_provider', function() {
+		loadProviderModels(false, 'ranking');
+	});
 
 	// Bind click event on update models button
 	$(document).on('click', '.pishtop-update-models-btn', function(e) {
 		e.preventDefault();
-		loadOpenRouterModels(true);
+		var modelType = $(this).data('model-type') || '';
+		loadProviderModels(true, modelType);
 	});
 
 	// Confirm action helper with Toasts

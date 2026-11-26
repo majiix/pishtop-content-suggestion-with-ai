@@ -120,8 +120,10 @@ class Matching {
 	 */
 	private static function retrieve_and_rank( int $post_id, int $count, string $post_type = '' ) {
 		$settings = get_option( 'pishtop_ai_settings', [] );
-		$emb_model   = ! empty( $settings['active_embedding_model'] ) ? $settings['active_embedding_model'] : ( ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small' );
-		$rank_model  = ! empty( $settings['active_ranking_model'] ) ? $settings['active_ranking_model'] : ( ! empty( $settings['ranking_model'] ) ? $settings['ranking_model'] : 'google/gemini-2.5-flash' );
+		$emb_provider  = ! empty( $settings['active_embedding_provider'] ) ? $settings['active_embedding_provider'] : ( ! empty( $settings['embedding_provider'] ) ? $settings['embedding_provider'] : 'openrouter' );
+		$rank_provider = ! empty( $settings['active_ranking_provider'] ) ? $settings['active_ranking_provider'] : ( ! empty( $settings['ranking_provider'] ) ? $settings['ranking_provider'] : 'openrouter' );
+		$emb_model     = ! empty( $settings['active_embedding_model'] ) ? $settings['active_embedding_model'] : ( ! empty( $settings['embedding_model'] ) ? $settings['embedding_model'] : 'openai/text-embedding-3-small' );
+		$rank_model    = ! empty( $settings['active_ranking_model'] ) ? $settings['active_ranking_model'] : ( ! empty( $settings['ranking_model'] ) ? $settings['ranking_model'] : 'google/gemini-2.5-flash' );
 		$sql_ceiling = isset( $settings['max_pre_filtered_candidates'] ) ? intval( $settings['max_pre_filtered_candidates'] ) : 500;
 		$sim_limit   = isset( $settings['similarity_candidate_count'] ) ? intval( $settings['similarity_candidate_count'] ) : 50;
 
@@ -148,7 +150,7 @@ class Matching {
 			if ( empty( $text ) ) {
 				return new \WP_Error( 'empty_text', 'No indexable content found.' );
 			}
-			$vector = API::get_embedding( $text, $emb_model, $post_id );
+			$vector = API::get_embedding( $text, $emb_model, $post_id, $emb_provider );
 			if ( is_wp_error( $vector ) ) {
 				\pishtop_log( 'ERROR', "Failed to generate embedding vector for post ID {$post_id} using model {$emb_model}: " . $vector->get_error_message() );
 				return $vector;
@@ -243,8 +245,8 @@ class Matching {
 		}
 
 		// Call re-rank API
-		\pishtop_log( 'INFO', sprintf( "Sending %d candidate suggestions to OpenRouter LLM (%s) for final re-ranking for post ID %d.", count( $candidates_data ), $rank_model, $post_id ) );
-		$ranked_ids = API::rerank_candidates( $current_data, $candidates_data, $rank_model, $count, $post_id );
+		\pishtop_log( 'INFO', sprintf( "Sending %d candidate suggestions to %s LLM (%s) for final re-ranking for post ID %d.", count( $candidates_data ), $rank_provider, $rank_model, $post_id ) );
+		$ranked_ids = API::rerank_candidates( $current_data, $candidates_data, $rank_model, $count, $post_id, $rank_provider );
 
 		if ( is_wp_error( $ranked_ids ) ) {
 			$fallback_ids = array_slice( $top_ids, 0, $count );

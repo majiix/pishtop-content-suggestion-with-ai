@@ -31,7 +31,7 @@ class Database {
 			id BIGINT unsigned NOT NULL AUTO_INCREMENT,
 			post_id BIGINT unsigned NOT NULL,
 			lang VARCHAR(10) NOT NULL DEFAULT '',
-			embedding_model VARCHAR(100) NOT NULL DEFAULT '',
+			embedding_model VARCHAR(191) NOT NULL DEFAULT '',
 			embedding LONGBLOB NOT NULL,
 			updated_at DATETIME NOT NULL,
 			PRIMARY KEY (id),
